@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 // ── Configuration ───────────────────────────────────────────────────────────
-const API_BASE = "http://localhost:8000"; // Update for production
+const API_BASE = "https://ai-mail-summarizer.onrender.com";
 const MODEL_VERSION = "OpenRouter / Free Fallback";
 const APP_VERSION = "1.1.0";
 
