@@ -65,6 +65,7 @@ async def _chat(messages: list[dict]) -> tuple[str, str]:
 
     for model in MODELS:
         try:
+            print(f"DEBUG: Attempting model {model}...")
             response = await client.chat.completions.create(
                 model=model,
                 max_tokens=1024,
@@ -73,7 +74,7 @@ async def _chat(messages: list[dict]) -> tuple[str, str]:
             return response.choices[0].message.content, model
         except Exception as e:
             status = getattr(e, "status_code", None) or getattr(e, "status", None)
-            print(f"Model {model} failed ({status}): {e}")
+            print(f"WARNING: Model {model} failed (status={status}). Retrying with next model...")
             last_error = e
             # Fall through on rate limit, provider errors, or model-not-found
             if status in (429, 400, 404):
@@ -93,10 +94,23 @@ class SummarizeRequest(BaseModel):
 
 class SummarizeResponse(BaseModel):
     summary:             str
+    category:            str | None = None
     original_word_count: int
     summary_word_count:  int
     compression_ratio:   float
     length_mode:         str
+    model:               str
+
+
+class TicketRequest(BaseModel):
+    text:     str = Field(..., min_length=10, max_length=50000)
+    language: str = Field("English",  description="Output language")
+
+class TicketResponse(BaseModel):
+    summary:             str
+    category:            str
+    original_word_count: int
+    summary_word_count:  int
     model:               str
 
 
@@ -158,16 +172,19 @@ async def summarize(req: SummarizeRequest):
     instruction = length_instructions.get(req.length, length_instructions["standard"])
 
     prompt = (
-        f"Summarize the following text in {req.language}.\n"
-        f"{instruction}\n"
-        "Be accurate and do not add information not in the original text.\n\n"
+        f"Analyze the following text in {req.language}.\n"
+        f"1. Summarize it: {instruction}\n"
+        "2. Categorize it as one of: urgent, unimportant, easy fix, critical.\n\n"
+        "Return a JSON object with 'summary' and 'category' keys.\n"
         f"TEXT:\n{req.text}\n\n"
-        "Return only the summary. No preamble."
+        "Return ONLY the JSON. No preamble."
     )
 
     try:
-        summary, model_used = await _chat([{"role": "user", "content": prompt}])
-        summary = summary.strip()
+        raw, model_used = await _chat([{"role": "user", "content": prompt}])
+        data = json.loads(_strip_fences(raw))
+        summary = data.get("summary", "").strip()
+        category = data.get("category", "Unknown")
 
         original_wc = len(req.text.split())
         summary_wc  = len(summary.split())
@@ -175,12 +192,46 @@ async def summarize(req: SummarizeRequest):
 
         return SummarizeResponse(
             summary=summary,
+            category=category,
             original_word_count=original_wc,
             summary_word_count=summary_wc,
             compression_ratio=ratio,
             length_mode=req.length,
             model=model_used,
         )
+    except json.JSONDecodeError as e:
+        raise HTTPException(status_code=500, detail=f"JSON parse error: {e}")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── POST /ticket ──────────────────────────────────────────────────────────────
+@app.post("/ticket", response_model=TicketResponse, tags=["IT"])
+async def ticket(req: TicketRequest):
+    prompt = (
+        f"Analyze the following IT support ticket in {req.language}.\n"
+        "1. Summarize the issue clearly (3-5 sentences).\n"
+        "2. Categorize it as one of: easy fix, urgent, critical, manual look over.\n\n"
+        "Return a JSON object with 'summary' and 'category' keys.\n"
+        f"TICKET TEXT:\n{req.text}\n\n"
+        "Return ONLY the JSON. No preamble."
+    )
+
+    try:
+        raw, model_used = await _chat([{"role": "user", "content": prompt}])
+        data = json.loads(_strip_fences(raw))
+        summary = data.get("summary", "").strip()
+        category = data.get("category", "Unknown")
+
+        return TicketResponse(
+            summary=summary,
+            category=category,
+            original_word_count=len(req.text.split()),
+            summary_word_count=len(summary.split()),
+            model=model_used,
+        )
+    except json.JSONDecodeError as e:
+        raise HTTPException(status_code=500, detail=f"JSON parse error: {e}")
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
