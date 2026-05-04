@@ -29,6 +29,12 @@ refund and I'll be sharing my experience on social media. I expected so much bet
 
   extract: `Please send the invoice of KES 45,000 to John Kamau at john@example.com by 30 June 2025. 
 The project was managed by TechFlow Solutions based in Nairobi, Kenya.`,
+
+  ticket: `SUBJECT: Critical Issue with Database Connectivity
+Hi Team,
+Since 08:00 AM this morning, the production database has been intermittently dropping connections. This is causing timeouts for users trying to process payments. We've checked the local network and it seems stable. Our logs show 'Connection Pool Exhausted' errors. This is affecting all customers in the EMEA region. We need an immediate investigation as this is a high-priority incident.
+Best,
+Sarah Tech - Lead Systems Engineer`,
 };
 
 const LENGTHS = ["concise", "standard", "detailed"];
@@ -133,12 +139,21 @@ export default function TextLens() {
         </div>
       </div>
 
+      {/* Notice Banner */}
+      <div style={s.noticeBanner}>
+        <span style={s.noticeIcon}>⚠</span>
+        <span>
+          <strong style={{ color: "#fff" }}>SERVICE NOTE:</strong> This system uses free, community-shared AI models. 
+          Responses may be slow or fail during high traffic. Thank you for your patience.
+        </span>
+      </div>
+
       <div style={s.body}>
         {/* Left: Input panel */}
         <div style={s.leftPanel}>
           {/* Tab switcher */}
           <div style={s.tabs}>
-            {["summarize", "classify", "extract"].map((t) => (
+            {["summarize", "classify", "extract", "ticket"].map((t) => (
               <button
                 key={t}
                 style={{ ...s.tabBtn, ...(tab === t ? s.tabActive : {}) }}
@@ -146,7 +161,7 @@ export default function TextLens() {
                 onClick={() => { setTab(t); setResult(null); setError(null); }}
               >
                 <span style={s.tabIcon}>
-                  {t === "summarize" ? "Σ" : t === "classify" ? "◈" : "⌕"}
+                  {t === "summarize" ? "Σ" : t === "classify" ? "◈" : t === "extract" ? "⌕" : "🎫"}
                 </span>
                 POST /{t}
               </button>
@@ -294,6 +309,11 @@ export default function TextLens() {
                   <span style={s.docPath}>/extract</span>
                   <span style={s.docDesc}>Entities · names · dates</span>
                 </div>
+                <div style={s.docRow}>
+                  <span style={s.docMethod}>POST</span>
+                  <span style={s.docPath}>/ticket</span>
+                  <span style={s.docDesc}>IT Support Analysis</span>
+                </div>
               </div>
             </div>
           )}
@@ -333,6 +353,16 @@ export default function TextLens() {
                 ))}
               </div>
 
+              {/* Category */}
+              {result.category && (
+                <div style={s.outField}>
+                  <div style={s.outKey}>"category"</div>
+                  <div style={{...s.categoryBadge, borderColor: C.cyan, color: C.cyan, background: `${C.cyan}11` }}>
+                    {result.category}
+                  </div>
+                </div>
+              )}
+
               {/* Summary output */}
               <div style={s.outField}>
                 <div style={s.outKey}>"summary"</div>
@@ -342,6 +372,45 @@ export default function TextLens() {
               <div style={s.outField}>
                 <div style={s.outKey}>"model"</div>
                 <div style={s.modelTag}>{result.model}</div>
+              </div>
+
+              <button style={s.copyBtn} className="ghost-btn" onClick={() => navigator.clipboard.writeText(result.summary)}>
+                ⎘ Copy summary
+              </button>
+            </div>
+          )}
+
+          {/* Ticket result */}
+          {result?.type === "ticket" && (
+            <div style={s.resultWrap} className="result-in">
+              <div style={s.statsRow}>
+                {[
+                  ["original", result.original_word_count + " words"],
+                  ["summary", result.summary_word_count + " words"],
+                  ["model", result.model.split(":")[0]],
+                ].map(([k, v]) => (
+                  <div key={k} style={s.statCard}>
+                    <div style={s.statKey}>{k}</div>
+                    <div style={s.statVal}>{v}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div style={s.outField}>
+                <div style={s.outKey}>"priority_category"</div>
+                <div style={{
+                  ...s.categoryBadge,
+                  borderColor: result.category === "critical" ? "#f87171" : result.category === "urgent" ? "#fb923c" : C.lime,
+                  color: result.category === "critical" ? "#f87171" : result.category === "urgent" ? "#fb923c" : C.lime,
+                  background: result.category === "critical" ? "#7f1d1d22" : result.category === "urgent" ? "#fb923c22" : `${C.lime}11`,
+                }}>
+                  {result.category.toUpperCase()}
+                </div>
+              </div>
+
+              <div style={s.outField}>
+                <div style={s.outKey}>"issue_summary"</div>
+                <div style={s.summaryBox}>{result.summary}</div>
               </div>
 
               <button style={s.copyBtn} className="ghost-btn" onClick={() => navigator.clipboard.writeText(result.summary)}>
@@ -473,6 +542,9 @@ const C = {
   text: "#c8d8e8",
   muted: "#4a6070",
   dimmed: "#2a3a50",
+  notice: "#1e1b4b",
+  noticeBorder: "#312e81",
+  warning: "#fbbf24",
 };
 
 const s = {
@@ -485,6 +557,19 @@ const s = {
     flexDirection: "column",
     position: "relative",
   },
+  noticeBanner: {
+    background: C.notice,
+    borderBottom: `1px solid ${C.noticeBorder}`,
+    padding: "10px 24px",
+    display: "flex",
+    alignItems: "center",
+    gap: 12,
+    fontSize: 11,
+    color: "#a5b4fc",
+    position: "relative",
+    zIndex: 5,
+  },
+  noticeIcon: { color: C.warning, fontSize: 14 },
   scanlines: {
     position: "fixed",
     inset: 0,
